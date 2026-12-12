@@ -1,0 +1,38 @@
+
+# Environment and secrets
+.env
+.env.*
+*.env
+!.env.example
+
+# Python virtual environments
+.venv/
+venv/
+env/
+
+# Python caches and build output
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+
+# SQLite databases and temporary files
+data/*.db
+*.db-journal
+*.db-shm
+*.db-wal
+data/*.pre-verification.db
+data/*.backup.db
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

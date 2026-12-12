@@ -96,6 +96,25 @@ def get_conversation(conversation_id):
     )
 
 
+def delete_conversation(conversation_id):
+    return api_delete(f"/api/conversations/{conversation_id}")
+
+
+def get_weekly_review(week_start=None):
+    path = "/api/weekly-review"
+    if week_start:
+        path += f"?week_start={week_start}"
+    return api_get(path)
+
+
+def get_decision_support(decision, context=""):
+    return api_post(
+        "/api/decision-support",
+        {"decision": decision, "context": context},
+        timeout=180,
+    )
+
+
 # MEMORY APIs
 
 def get_all_memories():
@@ -190,6 +209,8 @@ def get_all_tasks(
     milestone_id=None,
     scheduled_date=None,
     due_date=None,
+    search=None,
+    sort="created_desc",
 ):
     params = {}
 
@@ -203,6 +224,10 @@ def get_all_tasks(
         params["scheduled_date"] = str(scheduled_date)
     if due_date:
         params["due_date"] = str(due_date)
+    if search:
+        params["search"] = search
+    if sort:
+        params["sort"] = sort
 
     query_string = urlencode(params)
     path = f"/api/tasks?{query_string}" if query_string else "/api/tasks"

@@ -17,6 +17,13 @@ from backend.services.daily_plan_service import (
     validate_capacity,
     work_minutes,
 )
+from backend.services.goal_service import (
+    calculate_goal_progress,
+    refresh_goal_progress,
+)
+from backend.api.routes.tasks import get_tasks
+from backend.api.routes.chat import delete_conversation
+from backend.services.weekly_review_service import build_weekly_review
 from fastapi import HTTPException
 
 
@@ -306,6 +313,218 @@ def test_daily_capacity_excludes_only_rest_break():
             assert error.status_code == 400
         else:
             raise AssertionError("Expected capacity validation failure")
+    finally:
+        db.close()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_daily_capacity_counts_approval_dictionary_items():
+    engine, db, plan = _daily_plan_test_session()
+    plan.available_minutes = 60
+    try:
+        approval_items = [
+            {
+                "task_id": None,
+                "title": "Short Rest Break",
+                "start_time": "2026-12-12T09:50:00",
+                "end_time": "2026-12-12T10:00:00",
+            },
+            {
+                "task_id": 7,
+                "title": "Focused work",
+                "start_time": "2026-12-12T09:00:00",
+                "end_time": "2026-12-12T10:00:00",
+            },
+        ]
+
+        assert work_minutes(approval_items) == 60
+        validate_capacity(db, plan, approval_items)
+
+        approval_items[1]["end_time"] = "2026-12-12T10:01:00"
+        try:
+            validate_capacity(db, plan, approval_items)
+        except HTTPException as error:
+            assert error.status_code == 400
+        else:
+            raise AssertionError("Expected approval dictionary capacity failure")
+    finally:
+        db.close()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_goal_progress_prefers_milestone_completion():
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(bind=engine)
+    TestSession = sessionmaker(bind=engine)
+    db = TestSession()
+
+    try:
+        goal = models.Goal(
+            title="Progress test",
+            status="active",
+            progress=0,
+        )
+        db.add(goal)
+        db.commit()
+        db.refresh(goal)
+
+        db.add_all([
+            models.GoalMilestone(
+                goal_id=goal.id,
+                title="First",
+                sequence=1,
+                status="completed",
+            ),
+            models.GoalMilestone(
+                goal_id=goal.id,
+                title="Second",
+                sequence=2,
+                status="pending",
+            ),
+        ])
+        db.commit()
+
+        assert calculate_goal_progress(db, goal) == 50
+        assert refresh_goal_progress(db, goal) == 50
+        assert goal.progress == 50
+    finally:
+        db.close()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_task_search_and_sort():
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(bind=engine)
+    TestSession = sessionmaker(bind=engine)
+    db = TestSession()
+
+    try:
+        db.add_all([
+            models.Task(title="Python practice", description="Learn functions", priority=2),
+            models.Task(title="Read design notes", description="Review architecture", priority=5),
+        ])
+        db.commit()
+
+        results = get_tasks(
+            status=None,
+            goal_id=None,
+            milestone_id=None,
+            scheduled_date=None,
+            due_date=None,
+            search="Python",
+            sort="priority_desc",
+            db=db,
+        )
+        assert len(results) == 1
+        assert results[0].title == "Python practice"
+
+        sorted_results = get_tasks(
+            status=None,
+            goal_id=None,
+            milestone_id=None,
+            scheduled_date=None,
+            due_date=None,
+            search=None,
+            sort="priority_desc",
+            db=db,
+        )
+        assert sorted_results[0].priority == 5
+    finally:
+        db.close()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_conversation_delete_removes_messages():
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(bind=engine)
+    TestSession = sessionmaker(bind=engine)
+    db = TestSession()
+
+    try:
+        conversation = models.Conversation(title="Delete me")
+        db.add(conversation)
+        db.commit()
+        db.refresh(conversation)
+        db.add(models.ChatMessage(
+            conversation_id=conversation.id,
+            role="user",
+            content="Temporary message",
+        ))
+        db.commit()
+
+        result = delete_conversation(conversation.id, db)
+        assert result["conversation_id"] == conversation.id
+        assert db.query(models.Conversation).count() == 0
+        assert db.query(models.ChatMessage).count() == 0
+    finally:
+        db.close()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_weekly_review_uses_real_records():
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(bind=engine)
+    TestSession = sessionmaker(bind=engine)
+    db = TestSession()
+
+    try:
+        plan = models.DailyPlan(
+            plan_date=date.today(),
+            available_minutes=60,
+            day_start="08:00",
+            day_end="18:00",
+            status="draft",
+        )
+        db.add(plan)
+        db.commit()
+        db.refresh(plan)
+
+        task = models.Task(
+            title="Completed test task",
+            status="completed",
+            priority=3,
+            due_date=date.today(),
+            completed_at=datetime.now(),
+        )
+        db.add(task)
+        db.commit()
+
+        db.add(models.DailyPlanItem(
+            daily_plan_id=plan.id,
+            title="Completed activity",
+            start_time=datetime.now(),
+            end_time=datetime.now() + timedelta(minutes=30),
+            status="completed",
+        ))
+        db.commit()
+
+        week_start = date.today() - timedelta(days=date.today().weekday())
+        review = build_weekly_review(db, week_start)
+
+        assert review["tasks_completed"] >= 1
+        assert review["activities_completed"] >= 1
+        assert review["activities_total"] >= 1
     finally:
         db.close()
         Base.metadata.drop_all(bind=engine)

@@ -6,6 +6,7 @@
     2. FastAPI validates the request.
     3. The conversation and user message are saved.
     4. Recent conversation messages, profile, and relevant memories are loaded.
+       Relevant active goals, milestones, pending tasks, and today's plan are also selected by the chat context service.
     5. Groq generates the tutor response.
     6. The assistant message is saved.
     7. The user message is processed separately for memory extraction and duplicate-safe storage.

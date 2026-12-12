@@ -47,6 +47,8 @@ AI outputs are validated before use. Suggestions are not saved until explicit ap
 
 The target direction is separate route and service modules while preserving existing endpoint paths.
 
+Small application services now cover chat context assembly, daily-plan validation, goal status and serialization, and task relationship/status validation.
+
 ## Frontend
 
 Streamlit pages use `frontend/utils/api.py` for HTTP requests. The frontend contains no database access. The app dashboard reads real goals, tasks, and plans through the API.

@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "sqlite:///./data/lifeos.db"
 
     API_BASE_URL: str = "http://127.0.0.1:8000"
+    CORS_ORIGINS: str = "http://localhost:8501,http://127.0.0.1:8501"
 
     APP_NAME: str = "LIFEOS AI"
     APP_VERSION: str = "1.0.0"

@@ -7,9 +7,9 @@ from backend.database import get_db
 from backend.llm_service import LIFEOSAI
 from backend.memory.memory_extractor import MemoryExtractor
 from backend.memory.memory_manager import MemoryManager
-from backend.memory.memory_retriever import MemoryRetriever
 from backend.models import ChatMessage, Conversation, UserProfile
 from backend.schemas import ChatRequest, ChatResponse, ConversationResponse
+from backend.services.chat_context_service import build_chat_context
 
 
 router = APIRouter()
@@ -58,16 +58,35 @@ def chat(request: ChatRequest, db: Session = Depends(get_db)):
 
     profile = get_or_create_profile(db)
     try:
-        memories = MemoryRetriever().retrieve(db=db, query=message, limit=15)
+        chat_context = build_chat_context(db, message)
     except Exception as error:
-        LOGGER.warning("Memory retrieval failed: %s", type(error).__name__)
-        memories = []
+        LOGGER.warning("Chat context retrieval failed: %s", type(error).__name__)
+        chat_context = {
+            "memories": [],
+            "active_goals": [],
+            "active_milestones": [],
+            "pending_tasks": [],
+            "today_plan": None,
+        }
+
+    memories = chat_context["memories"]
+    planning_context = (
+        "Active goals:\n"
+        f"{chat_context['active_goals']}\n\n"
+        "Active milestones:\n"
+        f"{chat_context['active_milestones']}\n\n"
+        "Pending tasks:\n"
+        f"{chat_context['pending_tasks']}\n\n"
+        "Today's plan:\n"
+        f"{chat_context['today_plan']}"
+    )
 
     try:
         answer = LIFEOSAI().generate_response(
             messages=history,
             profile=profile,
             memories=memories,
+            planning_context=planning_context,
         )
     except Exception as error:
         db.rollback()
@@ -122,3 +141,20 @@ def get_conversation(conversation_id: int, db: Session = Depends(get_db)):
     if not conversation:
         raise HTTPException(status_code=404, detail="Conversation not found")
     return conversation
+
+
+@router.delete("/api/conversations/{conversation_id}")
+def delete_conversation(conversation_id: int, db: Session = Depends(get_db)):
+    conversation = (
+        db.query(Conversation)
+        .filter(Conversation.id == conversation_id)
+        .first()
+    )
+    if not conversation:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    db.delete(conversation)
+    db.commit()
+    return {
+        "message": "Conversation deleted successfully",
+        "conversation_id": conversation_id,
+    }

@@ -299,3 +299,8 @@ class DailyPlanApprovalItem(BaseModel):
 
 class DailyPlanApprovalRequest(BaseModel):
     items: list[DailyPlanApprovalItem]
+
+
+class DecisionSupportRequest(BaseModel):
+    decision: str = Field(min_length=1, max_length=5000)
+    context: str = ""

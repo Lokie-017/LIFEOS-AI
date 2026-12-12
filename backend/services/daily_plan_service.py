@@ -33,10 +33,23 @@ def work_minutes(items) -> int:
     for item in items:
         if is_rest_break(item):
             continue
-        start = getattr(item, "start_time", None)
-        end = getattr(item, "end_time", None)
+        if isinstance(item, dict):
+            start = item.get("start_time")
+            end = item.get("end_time")
+        else:
+            start = getattr(item, "start_time", None)
+            end = getattr(item, "end_time", None)
+
+        if isinstance(start, str):
+            start = datetime.fromisoformat(start)
+        if isinstance(end, str):
+            end = datetime.fromisoformat(end)
+
         if start is not None and end is not None:
-            total += int((end - start).total_seconds() / 60)
+            try:
+                total += int((end - start).total_seconds() / 60)
+            except (TypeError, ValueError):
+                continue
     return total
 
 

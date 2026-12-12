@@ -138,7 +138,8 @@ INSTRUCTIONS:
         self,
         messages,
         profile=None,
-        memories=None
+        memories=None,
+        planning_context=None,
     ):
 
         # Build user profile context.
@@ -166,6 +167,15 @@ RETRIEVED PERSONAL MEMORIES
 --------------------------------
 
 {memory_context}
+
+--------------------------------
+CURRENT LIFE CONTEXT
+--------------------------------
+
+Use only relevant information below. Treat it as current stored
+application data, not as completed activity or achievement:
+
+{planning_context or "No additional goal, task, or planning context is available."}
 """
 
         # Prepare conversation history.

@@ -4,7 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from backend.database import get_db
-from backend.models import Task
+from backend.models import Goal, Task
+from backend.services.goal_service import refresh_goal_progress
 from backend.schemas import TaskCreate, TaskUpdate, TaskResponse
 from backend.services.task_service import (
     validate_task_links,
@@ -41,6 +42,12 @@ def create_task(task_data: TaskCreate, db: Session = Depends(get_db)):
     )
     db.add(task)
     db.commit()
+    goal_ids = {old_goal_id, task.goal_id}
+    for goal_id in goal_ids:
+        if goal_id is not None:
+            goal = db.query(Goal).filter(Goal.id == goal_id).first()
+            if goal:
+                refresh_goal_progress(db, goal)
     db.refresh(task)
     return task
 
@@ -52,6 +59,8 @@ def get_tasks(
     milestone_id: int | None = None,
     scheduled_date: date | None = None,
     due_date: date | None = None,
+    search: str | None = None,
+    sort: str = "created_desc",
     db: Session = Depends(get_db),
 ):
     query = db.query(Task)
@@ -66,7 +75,22 @@ def get_tasks(
         query = query.filter(Task.scheduled_date == scheduled_date)
     if due_date:
         query = query.filter(Task.due_date == due_date)
-    return query.order_by(Task.created_at.desc()).all()
+    if search:
+        pattern = f"%{search.strip()}%"
+        query = query.filter(
+            Task.title.ilike(pattern)
+            | Task.description.ilike(pattern)
+        )
+
+    sort_options = {
+        "created_desc": Task.created_at.desc(),
+        "created_asc": Task.created_at.asc(),
+        "due_asc": Task.due_date.asc(),
+        "due_desc": Task.due_date.desc(),
+        "priority_desc": Task.priority.desc(),
+        "priority_asc": Task.priority.asc(),
+    }
+    return query.order_by(sort_options.get(sort, Task.created_at.desc())).all()
 
 
 @router.get("/api/tasks/{task_id}", response_model=TaskResponse)
@@ -74,6 +98,7 @@ def get_task(task_id: int, db: Session = Depends(get_db)):
     task = db.query(Task).filter(Task.id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
+    old_goal_id = task.goal_id
     return task
 
 
@@ -113,6 +138,11 @@ def delete_task(task_id: int, db: Session = Depends(get_db)):
     task = db.query(Task).filter(Task.id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
+    goal_id = task.goal_id
     db.delete(task)
     db.commit()
+    if goal_id:
+        goal = db.query(Goal).filter(Goal.id == goal_id).first()
+        if goal:
+            refresh_goal_progress(db, goal)
     return {"message": "Task deleted successfully", "task_id": task_id}

@@ -5,7 +5,8 @@ import requests
 from frontend.utils.api import (
     send_message,
     get_all_conversations,
-    get_conversation
+    get_conversation,
+    delete_conversation,
 )
 
 
@@ -111,8 +112,23 @@ with st.sidebar:
         )
 
     else:
-
         st.caption("New conversation")
+
+    if st.session_state.conversation_id:
+        confirm_delete = st.checkbox(
+            "Confirm conversation deletion",
+            key="confirm_conversation_delete",
+        )
+        if confirm_delete and st.button(
+            "Delete conversation",
+            use_container_width=True,
+            type="secondary",
+        ):
+            delete_conversation(st.session_state.conversation_id)
+            st.session_state.conversation_id = None
+            st.session_state.messages = []
+            st.session_state.chat_initialized = False
+            st.rerun()
 
 
 # ----------------------------------

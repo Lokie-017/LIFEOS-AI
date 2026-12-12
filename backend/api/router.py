@@ -5,6 +5,7 @@ from backend.api.routes import (
     daily_plans,
     goals,
     health,
+    insights,
     memories,
     profile,
     tasks,
@@ -19,3 +20,4 @@ api_router.include_router(memories.router)
 api_router.include_router(goals.router)
 api_router.include_router(tasks.router)
 api_router.include_router(daily_plans.router)
+api_router.include_router(insights.router)

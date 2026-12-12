@@ -17,6 +17,7 @@ from backend.schemas import (
 from backend.services.goal_service import (
     ALLOWED_GOAL_STATUSES,
     goal_to_dict,
+    refresh_goal_progress,
     validate_goal_status,
 )
 
@@ -186,6 +187,7 @@ def approve_goal_milestones(
         ]
         db.add_all(milestones)
         db.commit()
+        refresh_goal_progress(db, goal)
         for milestone in milestones:
             db.refresh(milestone)
         return {
@@ -247,6 +249,7 @@ def update_goal_milestone(
     for field, value in updates.items():
         setattr(milestone, field, value)
     db.commit()
+    refresh_goal_progress(db, milestone.goal)
     db.refresh(milestone)
     return milestone
 
@@ -261,4 +264,7 @@ def delete_goal_milestone(goal_id: int, milestone_id: int, db: Session = Depends
         raise HTTPException(status_code=404, detail="Milestone not found.")
     db.delete(milestone)
     db.commit()
+    goal = db.query(Goal).filter(Goal.id == goal_id).first()
+    if goal:
+        refresh_goal_progress(db, goal)
     return {"success": True, "message": "Milestone deleted successfully."}

@@ -57,9 +57,13 @@ def normalize_list_response(data, key):
     return []
 
 
-def load_tasks(status=None):
+def load_tasks(status=None, search=None, sort="created_desc"):
     try:
-        response = get_all_tasks(status=status)
+        response = get_all_tasks(
+            status=status,
+            search=search,
+            sort=sort,
+        )
         return normalize_list_response(response, "tasks")
 
     except Exception as error:
@@ -352,19 +356,48 @@ st.divider()
 
 st.subheader("📝 Your Tasks")
 
-filter_status = st.selectbox(
-    "Filter by Status",
-    [
-        "all",
-        "pending",
-        "in_progress",
-        "completed",
-        "cancelled",
-    ],
-)
+filter_col, search_col, sort_col = st.columns([1, 2, 1])
+with filter_col:
+    filter_status = st.selectbox(
+        "Filter by Status",
+        [
+            "all",
+            "pending",
+            "in_progress",
+            "completed",
+            "cancelled",
+        ],
+    )
+with search_col:
+    search_text = st.text_input(
+        "Search tasks",
+        placeholder="Title or description",
+    )
+with sort_col:
+    sort_option = st.selectbox(
+        "Sort",
+        [
+            "created_desc",
+            "created_asc",
+            "due_asc",
+            "due_desc",
+            "priority_desc",
+            "priority_asc",
+        ],
+        format_func=lambda value: {
+            "created_desc": "Newest",
+            "created_asc": "Oldest",
+            "due_asc": "Due soon",
+            "due_desc": "Due later",
+            "priority_desc": "Priority high",
+            "priority_asc": "Priority low",
+        }[value],
+    )
 
 tasks = load_tasks(
-    status=None if filter_status == "all" else filter_status
+    status=None if filter_status == "all" else filter_status,
+    search=search_text.strip() or None,
+    sort=sort_option,
 )
 
 # Ignore malformed records.
